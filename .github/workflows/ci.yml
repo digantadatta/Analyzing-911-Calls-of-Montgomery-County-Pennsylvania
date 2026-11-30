@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install nbformat
+        run: python -m pip install nbformat
+
+      - name: Validate notebook structure and check code cells parse
+        run: |
+          python - <<'PY'
+          import ast
+          import glob
+          import nbformat
+
+          paths = glob.glob("*.ipynb")
+          assert paths, "no notebooks found"
+          for path in paths:
+              nb = nbformat.read(path, as_version=4)
+              nbformat.validate(nb)
+              for i, cell in enumerate(nb.cells):
+                  if cell.cell_type != "code":
+                      continue
+                  # drop IPython magics such as %matplotlib inline
+                  src = "\n".join(
+                      line for line in cell.source.splitlines()
+                      if not line.lstrip().startswith(("%", "!"))
+                  )
+                  ast.parse(src, filename=f"{path} cell {i}")
+              print(f"{path}: OK ({len(nb.cells)} cells)")
+          PY
